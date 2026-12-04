@@ -1,0 +1,60 @@
+name: release
+
+# Push a tag such as v0.1.0 (the same version as addon.json) to build and publish a release with the
+# static arm and arm64 binaries, addon.json and SHA256SUMS, plus a build provenance attestation, as the TECHO5
+# add-on catalog asks.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write     # create the release
+  id-token: write     # sign the attestation
+  attestations: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - name: The tag matches addon.json
+        run: |
+          want="${GITHUB_REF_NAME#v}"
+          got="$(jq -r .version addon.json)"
+          [ "$want" = "$got" ] || { echo "tag $GITHUB_REF_NAME but addon.json says $got"; exit 1; }
+
+      - run: go vet ./...
+      - run: go test ./...
+      - name: Run against TECHO5's fake device
+        run: bash scripts/fake-device-check.sh
+
+      - name: Build for TECHO5 (linux/arm ARMv7 and linux/arm64, static)
+        env: {CGO_ENABLED: "0", GOOS: linux}
+        run: |
+          mkdir dist
+          GOARCH=arm GOARM=7 go build -trimpath -ldflags "-s -w" -o dist/techo5-weather-arm .
+          GOARCH=arm64 go build -trimpath -ldflags "-s -w" -o dist/techo5-weather-arm64 .
+          cp addon.json dist/addon.json
+          cd dist && sha256sum techo5-weather-arm techo5-weather-arm64 addon.json > SHA256SUMS && cat SHA256SUMS
+
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            dist/techo5-weather-arm
+            dist/techo5-weather-arm64
+            dist/addon.json
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/techo5-weather-arm dist/techo5-weather-arm64 dist/addon.json dist/SHA256SUMS \
+            --title "techo5-weather $GITHUB_REF_NAME" --notes-file - <<'EOF'
+          Static linux/arm (ARMv7) and linux/arm64 builds for TECHO5, built and published by this repository's release workflow.
+          Check the files against SHA256SUMS; each also has a build provenance attestation
+          (`gh attestation verify techo5-weather-arm64 --repo OWNER/techo5-weather`).
+          EOF

@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# Runs techo5-weather against TECHO5's own fake device (echod/cmd/techo5-addon-fake), built from the same
+# TECHO5 commit go.mod pins, so the add-on talks to the device's real server code. Home Assistant's side
+# is typed into the fake: the weather, the sun and the forecast helper. The page is opened as a tap on
+# its tile does, and drawn as a Show 5 draws it for each kind of weather into fake-device/.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+ver="$(go list -m -f '{{.Version}}' github.com/HuskerMinion/techo5/echod)"
+commit="${ver##*-}"
+echo "TECHO5 commit from go.mod: $commit"
+
+work="$(mktemp -d)"
+git clone --quiet --filter=blob:none https://github.com/HuskerMinion/techo5 "$work/techo5"
+git -C "$work/techo5" checkout --quiet "$commit"
+(cd "$work/techo5/echod" && go build -o "$work/fake" ./cmd/techo5-addon-fake)
+
+go build -o "$work/techo5-weather" .
+rm -rf fake-device && mkdir fake-device
+
+W=weather.forecast_home
+keys() {
+  sleep 2
+  echo "ha $W:temperature 9.8"; echo "ha $W:humidity 98"; echo "ha $W:wind_speed 11.5"
+  echo "ha $W:wind_bearing 140.4"; echo "ha $W:pressure 1034.3"; echo "ha $W:uv_index 0"
+  echo "ha $W:temperature_unit °C"; echo "ha $W:wind_speed_unit km/h"; echo "ha $W:pressure_unit hPa"
+  echo "ha input_text.techo5_weather_forecast Fri,cloudy,10,9|Sat,rainy,10,8|Sun,snowy,9,7|Mon,sunny,7,6|Tue,lightning-rainy,11,4"
+  echo "ha sun.sun above_horizon"
+  echo "ha $W cloudy"
+  sleep 6
+  echo "tile"
+  sleep 2
+  for c in sunny:above_horizon clear-night:below_horizon partlycloudy:above_horizon partlycloudy:below_horizon \
+           cloudy:above_horizon fog:above_horizon rainy:above_horizon pouring:below_horizon \
+           snowy:above_horizon snowy-rainy:above_horizon lightning-rainy:above_horizon windy:above_horizon; do
+    echo "ha sun.sun ${c#*:}"
+    echo "ha $W ${c%%:*}"
+    sleep 7
+    cp fake-device/page.png "fake-device/weather-${c%%:*}-${c#*:}.png"
+  done
+  echo "command open"
+  sleep 2
+  echo "scene page"
+  sleep 1
+  echo quit
+}
+keys | "$work/fake" -manifest addon.json -png fake-device/page.png -size show5 -- "$work/techo5-weather" \
+  | tee fake-device/fake.log
+
+if grep -Eiq "refused|bad_request|too_large|could not be drawn|does not decode" fake-device/fake.log; then
+  echo "FAIL: the fake device refused part of what the add-on sent"; exit 1
+fi
+n="$(ls fake-device/weather-*.png | wc -l)"
+[ "$n" -eq 12 ] || { echo "FAIL: $n of 12 pages drawn"; exit 1; }
+echo "OK: the add-on ran on the fake device, and each kind of weather is drawn in fake-device/"

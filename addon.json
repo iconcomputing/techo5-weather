@@ -1,0 +1,25 @@
+{
+  "id": "techo5-weather",
+  "version": "0.1.0",
+  "command": ["techo5-weather"],
+  "ports": [],
+  "root": false,
+  "memory_mb": 48,
+  "api": 1,
+  "capabilities": ["commands", "screen", "ha.read"],
+  "commands": [{"name": "open"}],
+  "ha_read": [
+    "weather.forecast_home",
+    "weather.forecast_home:temperature",
+    "weather.forecast_home:humidity",
+    "weather.forecast_home:wind_speed",
+    "weather.forecast_home:wind_bearing",
+    "weather.forecast_home:pressure",
+    "weather.forecast_home:uv_index",
+    "weather.forecast_home:temperature_unit",
+    "weather.forecast_home:wind_speed_unit",
+    "weather.forecast_home:pressure_unit",
+    "sun.sun",
+    "input_text.techo5_weather_forecast"
+  ]
+}

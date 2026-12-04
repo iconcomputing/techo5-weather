@@ -1,0 +1,7 @@
+dist/
+fake-device/
+/techo5-weather
+/techo5-weather-arm*
+*.exe
+skies/source/
+preview/
