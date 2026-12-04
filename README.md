@@ -1,6 +1,6 @@
-# techo5-weather
+# Live Weather (techo5-weather)
 
-An animated weather page for [TECHO5](https://github.com/HuskerMinion/techo5). Across the top, a sky
+**Live Weather** is an animated weather page for [TECHO5](https://github.com/HuskerMinion/techo5). Across the top, a sky
 that moves with the weather: clouds drifting, the sun's rays turning, the moon with twinkling stars at
 night, and rain, snow, fog, wind and lightning. Under it, the temperature (big), the conditions, what
 it feels like, humidity, wind, pressure and UV, and a five-day forecast with an icon for each day.
@@ -65,7 +65,7 @@ page still works, just without the forecast row.
 
 ### 3. Install it
 
-Install **techo5-weather** from the **Add-ons** card on your device's setup page (**System** tab). When
+Install **Live Weather** from the **Add-ons** card on your device's setup page (**System** tab). When
 it asks, allow it to read the entities above. Open the page from the device's Add-ons tab.
 
 ### 4. Open it from a dashboard (optional)
