@@ -19,36 +19,43 @@ and the forecast cards are drawn by the device itself, in your screen's own them
 
 ## Setting it up
 
-### 1. The weather entity
+### 1. Your weather entity
 
-It reads `weather.forecast_home`, the entity Home Assistant's default **Met.no** integration makes for
-your home. If yours has another name, rename it to `weather.forecast_home` (Settings → Entities), or
-the page shows "Waiting for Home Assistant".
+The add-on reads `weather.forecast_home`, the entity Home Assistant's default **Met.no** integration
+makes for your home, directly. If yours has another name (OpenWeatherMap, Pirate Weather, a second
+Met.no home…), the helpers below carry the weather for it instead: you name your entity once, in the
+automation, and nothing needs renaming. (TECHO5 lets an add-on read only the entities fixed in its
+`addon.json`, so this cannot be a setting on the device.)
 
-### 2. The forecast helper
+### 2. The helpers
 
 Home Assistant gives the forecast only in answer to an action, which an add-on cannot read, so a
-small helper keeps the next five days where the add-on can:
+small automation keeps the next five days, and the weather now, in two text helpers:
 
-1. **Settings → Devices & services → Helpers → Create helper → Text.** Name it
-   `TECHO5 weather forecast` (so its entity is `input_text.techo5_weather_forecast`), maximum length 255.
-2. **Settings → Automations → Create automation → Edit in YAML**, and paste:
+1. **Settings → Devices & services → Helpers → Create helper → Text**, twice, each with maximum
+   length 255:
+   - `TECHO5 weather forecast` (its entity: `input_text.techo5_weather_forecast`)
+   - `TECHO5 weather now` (its entity: `input_text.techo5_weather_now`)
+2. **Settings → Automations → Create automation → Edit in YAML**, and paste this. If your weather
+   entity is not `weather.forecast_home`, change it in the two places marked.
 
 ```yaml
-alias: TECHO5 weather forecast
-description: Keeps input_text.techo5_weather_forecast filled for the techo5-weather add-on.
+alias: TECHO5 weather
+description: Keeps the techo5-weather add-on's two helpers filled.
 mode: single
+variables:
+  weather: weather.forecast_home # ← your weather entity
 triggers:
   - trigger: homeassistant
     event: start
   - trigger: time_pattern
     minutes: /30
   - trigger: state
-    entity_id: weather.forecast_home
+    entity_id: weather.forecast_home # ← your weather entity
 actions:
   - action: weather.get_forecasts
     target:
-      entity_id: weather.forecast_home
+      entity_id: "{{ weather }}"
     data:
       type: daily
     response_variable: r
@@ -57,11 +64,18 @@ actions:
       entity_id: input_text.techo5_weather_forecast
     data:
       value: >-
-        {% set ns = namespace(out=[]) %}{% for d in r['weather.forecast_home'].forecast[:5] %}{% set ns.out = ns.out + [ (as_datetime(d.datetime) | as_local).strftime('%a') ~ ',' ~ d.condition ~ ',' ~ (d.temperature | round(0) | int) ~ ',' ~ ((d.templow if d.templow is defined else d.temperature) | round(0) | int) ] %}{% endfor %}{{ ns.out | join('|') }}
+        {% set ns = namespace(out=[]) %}{% for d in r[weather].forecast[:5] %}{% set ns.out = ns.out + [ (as_datetime(d.datetime) | as_local).strftime('%a') ~ ',' ~ d.condition ~ ',' ~ (d.temperature | round(0) | int) ~ ',' ~ ((d.templow if d.templow is defined else d.temperature) | round(0) | int) ] %}{% endfor %}{{ ns.out | join('|') }}
+  - action: input_text.set_value
+    target:
+      entity_id: input_text.techo5_weather_now
+    data:
+      value: >-
+        {{ states(weather) }}{% for a in ['temperature','humidity','wind_speed','wind_bearing','pressure','uv_index','temperature_unit','wind_speed_unit','pressure_unit'] %}|{{ state_attr(weather, a) if state_attr(weather, a) is not none else '' }}{% endfor %}
 ```
 
-Run it once (⋮ → Run). The helper then reads like `Fri,cloudy,10,9|Sat,rainy,10,8|…`. Without it the
-page still works, just without the forecast row.
+Run it once (⋮ → Run). The helpers then read like `Fri,cloudy,10,9|Sat,rainy,10,8|…` and
+`cloudy|9.8|98|11.5|140.4|1034.3|0|°C|km/h|hPa`. With `weather.forecast_home` the add-on needs only
+the forecast helper, and without it the page still works, just without the forecast row.
 
 ### 3. Install it
 
@@ -90,7 +104,7 @@ It uses three capabilities of TECHO5's [add-on API](https://github.com/HuskerMin
 (`open`).
 
 - **Reads only the weather.** `weather.forecast_home` (its state and nine attributes), `sun.sun` (day or
-  night) and the forecast helper. It cannot see any other entity, and it never asks Home Assistant to do anything.
+  night) and the two helpers. It cannot see any other entity, and it never asks Home Assistant to do anything.
 - **No network.** It opens no ports and connects to nothing but the device's own add-on socket.
 - **Writes nothing.** No files, no state folder use; it logs a line now and then to stderr.
 - **Downloads nothing.** The 20 sky photos are inside the program (about 45 KB each). The add-on makes
@@ -131,4 +145,10 @@ fake device check, and the static `linux/arm` and `linux/arm64` builds. It publi
 
 ## Licence
 
-MIT. Uses TECHO5's add-on client (`echod/pkg/addonapi`, MIT) and `golang.org/x/image` (BSD).
+MIT, for the code and for the 20 sky photos in `skies/` alike. The photos are my own images, generated
+with Higgsfield for this add-on, and I share them under the same MIT licence. Higgsfield's
+[Terms of Use](https://higgsfield.ai/terms) (section 4.4, as of 23 October 2026) claim no ownership of
+what a user generates, put no limit on its commercial use, and let a user sublicense it to others. They
+are AI-generated pictures, not photographs of a real place.
+
+Uses TECHO5's add-on client (`echod/pkg/addonapi`, MIT) and `golang.org/x/image` (BSD).

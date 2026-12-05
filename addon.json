@@ -1,6 +1,6 @@
 {
   "id": "techo5-weather",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "command": ["techo5-weather"],
   "ports": [],
   "root": false,
@@ -20,6 +20,7 @@
     "weather.forecast_home:wind_speed_unit",
     "weather.forecast_home:pressure_unit",
     "sun.sun",
-    "input_text.techo5_weather_forecast"
+    "input_text.techo5_weather_forecast",
+    "input_text.techo5_weather_now"
   ]
 }

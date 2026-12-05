@@ -17,7 +17,15 @@ const (
 	WeatherEntity  = "weather.forecast_home"
 	SunEntity      = "sun.sun"
 	ForecastEntity = "input_text.techo5_weather_forecast"
+	// NowEntity is the helper that carries the weather now from any weather entity, for a home whose
+	// entity is not weather.forecast_home: "cloudy|9.8|98|11.5|140.4|1034.3|0|°C|km/h|hPa", the
+	// condition and then nowFields in order.
+	NowEntity = "input_text.techo5_weather_now"
 )
+
+// nowFields are the values of NowEntity after the condition, in its order.
+var nowFields = []string{"temperature", "humidity", "wind_speed", "wind_bearing", "pressure", "uv_index",
+	"temperature_unit", "wind_speed_unit", "pressure_unit"}
 
 // Attributes of WeatherEntity it reads.
 var weatherAttrs = []string{"temperature", "humidity", "wind_speed", "wind_bearing", "pressure", "uv_index",
@@ -29,7 +37,7 @@ func Reads() []string {
 	for _, a := range weatherAttrs {
 		r = append(r, addonapi.HARef(WeatherEntity, a))
 	}
-	return append(r, SunEntity, ForecastEntity)
+	return append(r, SunEntity, ForecastEntity, NowEntity)
 }
 
 // Day is one day of the forecast helper's.
@@ -43,7 +51,34 @@ type Weather struct {
 	v map[string]string
 }
 
-func (w Weather) attr(a string) string { return w.v[addonapi.HARef(WeatherEntity, a)] }
+// direct is whether weather.forecast_home itself is there to read; otherwise the values come from the
+// NowEntity helper.
+func (w Weather) direct() bool {
+	c, ok := w.v[WeatherEntity]
+	return ok && c != "" && c != "unknown" && c != "unavailable"
+}
+
+// now is the NowEntity helper's fields: the condition, then nowFields.
+func (w Weather) now() []string {
+	f := strings.Split(w.v[NowEntity], "|")
+	for i := range f {
+		f[i] = strings.TrimSpace(f[i])
+	}
+	return f
+}
+
+func (w Weather) attr(a string) string {
+	if w.direct() {
+		return w.v[addonapi.HARef(WeatherEntity, a)]
+	}
+	f := w.now()
+	for i, name := range nowFields {
+		if name == a && i+1 < len(f) {
+			return f[i+1]
+		}
+	}
+	return ""
+}
 
 func (w Weather) num(a string) (float64, bool) {
 	f, err := strconv.ParseFloat(strings.TrimSpace(w.attr(a)), 64)
@@ -53,6 +88,9 @@ func (w Weather) num(a string) (float64, bool) {
 // Condition is Home Assistant's condition ("cloudy"), or "" while it is not known.
 func (w Weather) Condition() string {
 	c := w.v[WeatherEntity]
+	if !w.direct() {
+		c = w.now()[0]
+	}
 	if c == "unknown" || c == "unavailable" {
 		return ""
 	}

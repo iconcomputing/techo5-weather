@@ -38,6 +38,11 @@ keys() {
     sleep 7
     cp fake-device/page.png "fake-device/weather-${c%%:*}-${c#*:}.png"
   done
+  # a home whose weather entity has another name: the weather now comes through the helper
+  echo "ha input_text.techo5_weather_now pouring|68|81|9|225|1012|3|°F|mph|inHg"
+  echo "ha $W unavailable"
+  sleep 7
+  cp fake-device/page.png fake-device/weather-from-helper.png
   echo "command open"
   sleep 2
   echo "scene page"
@@ -51,5 +56,5 @@ if grep -Eiq "refused|bad_request|too_large|could not be drawn|does not decode" 
   echo "FAIL: the fake device refused part of what the add-on sent"; exit 1
 fi
 n="$(ls fake-device/weather-*.png | wc -l)"
-[ "$n" -eq 12 ] || { echo "FAIL: $n of 12 pages drawn"; exit 1; }
+[ "$n" -eq 13 ] || { echo "FAIL: $n of 13 pages drawn"; exit 1; }
 echo "OK: the add-on ran on the fake device, and each kind of weather is drawn in fake-device/"

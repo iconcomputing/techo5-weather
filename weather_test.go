@@ -123,6 +123,36 @@ func TestPageIsValid(t *testing.T) {
 	}
 }
 
+// A home whose weather entity has another name gives the weather now through the helper.
+func TestNowHelper(t *testing.T) {
+	w := Weather{v: map[string]string{
+		WeatherEntity: "unavailable",
+		NowEntity:     "pouring|68|81|9|225|1012|3|°F|mph|inHg",
+		SunEntity:     "below_horizon",
+	}}
+	if got := w.Condition(); got != "pouring" {
+		t.Errorf("condition %q", got)
+	}
+	if got := w.Temperature(); got != "68°" {
+		t.Errorf("temperature %q", got)
+	}
+	if got := w.Details(); got != [4]string{"Humidity 81%", "Wind 9 mph SW", "Pressure 1012 inHg", "UV 3 · Moderate"} {
+		t.Errorf("details %q", got)
+	}
+	if got := w.Look().Key; got != "pouring_night" {
+		t.Errorf("look %q", got)
+	}
+	// weather.forecast_home, when it is there, comes first
+	w.v[WeatherEntity] = "sunny"
+	w.v[WeatherEntity+":temperature"] = "21"
+	if w.Condition() != "sunny" || w.Temperature() != "21°" {
+		t.Errorf("direct: %q %q", w.Condition(), w.Temperature())
+	}
+	if got := (Weather{v: map[string]string{}}).Condition(); got != "" {
+		t.Errorf("nothing known: %q", got)
+	}
+}
+
 // addon.json reads what the add-on reads, and is a manifest the catalog's checks take.
 func TestManifest(t *testing.T) {
 	b, err := os.ReadFile("addon.json")
