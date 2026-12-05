@@ -15,10 +15,11 @@ import (
 	"image"
 	"image/jpeg"
 	"image/png"
-	"path/filepath"
 	"log/slog"
 	"os"
 	"os/signal"
+	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -122,7 +123,7 @@ func serve(ctx context.Context) error {
 			return fmt.Errorf("reading %s: %w", ref, err)
 		}
 		if st.Known {
-			s.values[ref] = st.State
+			s.values[ref] = Clean(st.State)
 		}
 	}
 	if err := s.putIcons(ctx); err != nil {
@@ -151,7 +152,7 @@ func serve(ctx context.Context) error {
 			if st, ok := addonapi.HAStateOf(ev); ok {
 				ref := addonapi.HARef(st.Entity, st.Attribute)
 				if st.Known {
-					s.values[ref] = st.State
+					s.values[ref] = Clean(st.State)
 				} else {
 					delete(s.values, ref)
 				}
@@ -186,6 +187,22 @@ func serve(ctx context.Context) error {
 			}
 		}
 	}
+}
+
+// Clean is a value from Home Assistant as the page may show it: without control characters (a line
+// break or a tab becomes a space) or anything the device would not draw, so a stray one in a helper
+// cannot get the page's scene refused.
+func Clean(v string) string {
+	v = strings.Map(func(r rune) rune {
+		switch {
+		case r == '\n' || r == '\r' || r == '\t':
+			return ' '
+		case r < 0x20 || r == 0x7f || (r >= 0x80 && r < 0xa0):
+			return -1
+		}
+		return r
+	}, v)
+	return strings.TrimSpace(addonapi.StripHidden(v))
 }
 
 func closed(cl *addonapi.Client) error {

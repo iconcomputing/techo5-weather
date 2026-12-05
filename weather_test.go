@@ -153,6 +153,58 @@ func TestNowHelper(t *testing.T) {
 	}
 }
 
+// The screen keeps about 12 MB of an add-on's pictures as it draws them. On an Echo Show 8 the banner
+// is drawn about 1240 × 345: every frame of a look, and the five forecast icons a page shows, must fit
+// at once, or the device makes them again as they play.
+func TestLoopFitsWhatTheScreenKeeps(t *testing.T) {
+	const keep = 12 << 20
+	banner := 1240 * 345 * 4
+	icon := 128 * 128 * 4 // a 64-pixel icon, drawn at most twice its size
+	if got := Frames*banner + 5*icon; got > keep {
+		t.Fatalf("%d frames and 5 icons take %d bytes as drawn, more than %d", Frames, got, keep)
+	}
+}
+
+// A storm flashes at most 3 times a second, the limit for people sensitive to flashing light (and in
+// fact far less often).
+func TestLightningIsNotTooFast(t *testing.T) {
+	for _, c := range []string{"lightning", "lightning-rainy"} {
+		for _, night := range []bool{false, true} {
+			l := LookFor(c, night)
+			n := loopFrames(l)
+			flashes := 0
+			for k, i := range l.Seq {
+				prev := l.Seq[(k+len(l.Seq)-1)%len(l.Seq)]
+				if i >= n && prev < n { // a flash begins
+					flashes++
+				}
+			}
+			seconds := float64(len(l.Seq)) / float64(l.FPS)
+			if rate := float64(flashes) / seconds; rate > 1 {
+				t.Errorf("%s flashes %.2f times a second", l.Key, rate)
+			}
+		}
+	}
+}
+
+// Text from Home Assistant loses control characters before it is drawn.
+func TestCleanText(t *testing.T) {
+	w := Weather{v: map[string]string{
+		WeatherEntity:  "unavailable",
+		NowEntity:      Clean("rainy|12\x07|80|5|90|1000|1|°C|km/h|hPa\n"),
+		ForecastEntity: Clean("Fri\x1b,rainy,12,8|Sat,sunny\t,14,9"),
+	}}
+	if err := addonapi.ValidScene(addonapi.OnPage, w.Page(0), nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.Temperature(); got != "12°" {
+		t.Errorf("temperature %q", got)
+	}
+	if got := w.Forecast(); len(got) != 2 || got[0].Name != "Fri" {
+		t.Errorf("forecast %+v", got)
+	}
+}
+
 // addon.json reads what the add-on reads, and is a manifest the catalog's checks take.
 func TestManifest(t *testing.T) {
 	b, err := os.ReadFile("addon.json")

@@ -14,11 +14,12 @@ import (
 )
 
 const (
-	// SkyW and SkyH are a frame's size: 16 of them take 6.5 MB of the device's 8 MB for an add-on's
-	// images (counted at four bytes a pixel), leaving room for the forecast's icons.
+	// SkyW and SkyH are a frame's size as it is put.
 	SkyW, SkyH = 640, 160
-	// Frames is how many frames a look has.
-	Frames = 16
+	// Frames is how many frames a look has. The screen keeps about 12 MB of an add-on's pictures as it
+	// draws them, and on an Echo Show 8 the banner is drawn about 1240 × 345 (1.7 MB): six frames, and
+	// the forecast's icons, stay decoded, so the loop plays without the device making any again.
+	Frames = 6
 	// IconSize is a forecast icon's side.
 	IconSize = 64
 )
@@ -56,7 +57,7 @@ var (
 
 // LookFor is the look of a Home Assistant weather condition, by day or by night.
 func LookFor(condition string, night bool) Look {
-	l := Look{Key: Kind(condition), FPS: 4}
+	l := Look{Key: Kind(condition), FPS: 3}
 	day := !night
 	pick := func(d, n [2]color.NRGBA) [2]color.NRGBA {
 		if night {
@@ -91,26 +92,26 @@ func LookFor(condition string, night bool) Look {
 		if condition == "windy-variant" {
 			l.Sky = greySky
 		}
-		l.Clouds, l.CloudCol, l.Wisps, l.FPS = cloudsFew, white, 9, 8
+		l.Clouds, l.CloudCol, l.Wisps, l.FPS = cloudsFew, white, 9, 6
 		l.CloudSway = 18
 	case "fog":
 		l.Sky, l.Clouds, l.CloudCol, l.Fog = greySky, cloudsFew, grey, 6
 	case "rain", "pouring":
-		l.Sky, l.Clouds, l.CloudCol, l.Rain, l.FPS = rainSky, cloudsDark, dark, 80, 8
+		l.Sky, l.Clouds, l.CloudCol, l.Rain, l.FPS = rainSky, cloudsDark, dark, 80, 6
 		l.CloudSway = 4
 		if l.Key == "pouring" {
 			l.Rain = 190
 		}
 	case "snow":
-		l.Sky, l.Clouds, l.CloudCol, l.Snow, l.FPS = snowSky, cloudsDark, grey, 110, 8
+		l.Sky, l.Clouds, l.CloudCol, l.Snow, l.FPS = snowSky, cloudsDark, grey, 110, 6
 		l.CloudSway = 4
 		l.Hills = pick([2]color.NRGBA{rgb(228, 234, 242), rgb(204, 214, 228)}, [2]color.NRGBA{rgb(92, 102, 128), rgb(70, 80, 104)})
 	case "sleet":
-		l.Sky, l.Clouds, l.CloudCol, l.Rain, l.Snow, l.FPS = rainSky, cloudsDark, dark, 60, 50, 8
+		l.Sky, l.Clouds, l.CloudCol, l.Rain, l.Snow, l.FPS = rainSky, cloudsDark, dark, 60, 50, 6
 		l.CloudSway = 4
 		l.Hail = condition == "hail"
 	case "storm":
-		l.Sky, l.Clouds, l.CloudCol, l.Lightning, l.FPS = stormSky, cloudsDark, dark, true, 8
+		l.Sky, l.Clouds, l.CloudCol, l.Lightning, l.FPS = stormSky, cloudsDark, dark, true, 6
 		l.CloudSway = 4
 		if condition == "lightning-rainy" {
 			l.Rain = 140
@@ -163,8 +164,14 @@ func loopFrames(l Look) int {
 	return Frames
 }
 
-// seqFor is the order a look's frames play in. A storm plays its rain twice through, flashes (its last
-// two frames, drawn at the rain's first two places), and goes on from the rain's third.
+// stormLoops is how many times a storm plays its rain between flashes: at 6 frames a second a flash
+// comes about every 3 seconds, far under the 3 a second that is the limit for people sensitive to
+// flashing light.
+const stormLoops = 4
+
+// seqFor is the order a look's frames play in. A storm plays its rain stormLoops times through, flashes
+// once (its last two frames, bright then fading, drawn at the rain's first two places), and goes on
+// from the rain's third.
 func seqFor(l Look) []int {
 	n := loopFrames(l)
 	var seq []int
@@ -174,7 +181,10 @@ func seqFor(l Look) []int {
 	if !l.Lightning {
 		return seq
 	}
-	seq = append(seq, seq...)
+	loop := seq
+	for range stormLoops - 1 {
+		seq = append(seq, loop...)
+	}
 	seq = append(seq, n, n+1)
 	for i := 2; i < n; i++ {
 		seq = append(seq, i)
@@ -551,7 +561,7 @@ func rain(img *image.RGBA, n int, t float64) {
 	const slant = 0.22
 	for range n {
 		x0, y0 := rnd.Float64()*(SkyW+60), rnd.Float64()*SkyH
-		k := float64(2 + rnd.IntN(2))
+		k := float64(1 + rnd.IntN(2))
 		l := 10 + rnd.Float64()*10
 		a := uint8(120 + rnd.IntN(90))
 		y := math.Mod(y0+k*SkyH*t, SkyH)

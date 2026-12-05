@@ -224,14 +224,14 @@ func realRain(img *image.RGBA, n int, t float64) {
 	rnd := rand.New(rand.NewPCG(3, 5))
 	const slant = 0.12
 	layers := []struct {
-		share      float64
-		k          float64 // heights a loop
-		l0, l1, w  float64
-		a0, a1     int
+		share     float64
+		k         float64 // heights a loop
+		l0, l1, w float64
+		a0, a1    int
 	}{
-		{0.55, 2, 7, 11, 0.7, 45, 80},
-		{0.35, 3, 13, 19, 1.0, 60, 105},
-		{0.10, 4, 26, 38, 1.5, 45, 80},
+		{0.55, 1, 7, 11, 0.7, 45, 80},
+		{0.35, 1, 13, 19, 1.0, 60, 105},
+		{0.10, 2, 26, 38, 1.5, 45, 80},
 	}
 	for _, ly := range layers {
 		for range int(float64(n) * ly.share * 1.6) {

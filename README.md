@@ -108,8 +108,10 @@ It uses three capabilities of TECHO5's [add-on API](https://github.com/HuskerMin
 - **No network.** It opens no ports and connects to nothing but the device's own add-on socket.
 - **Writes nothing.** No files, no state folder use; it logs a line now and then to stderr.
 - **Downloads nothing.** The 20 sky photos are inside the program (about 45 KB each). The add-on makes
-  16 frames of 640 × 160 for the weather now, 6.6 MB of the 8 MB the device allows an add-on's images
-  (counted by their pixels), and puts them again only when the weather changes. While the page is in view it names the next frame 4 or 8 times a second; when it is not, it
+  six frames of 640 × 160 for the weather now and puts them again only when the weather changes: about
+  2.6 MB (with the icons) of the 8 MB the device allows an add-on's images (counted by their pixels), and, drawn at the size of
+  an Echo Show 8's banner, within the 12 MB of pictures the screen keeps. While the page is in view it names
+  the next frame 3 or 6 times a second (a storm flashes about once every 3 seconds); when it is not, it
   sends nothing.
 
 ## Building
