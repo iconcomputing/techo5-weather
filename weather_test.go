@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"os"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/HuskerMinion/techo5/echod/pkg/addonapi"
@@ -235,7 +234,7 @@ func TestHourly(t *testing.T) {
 			t.Errorf("%s: the row shows the other view", view)
 		}
 	}
-	if got := find(w.Page(0), "hour_2"); got == nil || !strings.Contains(got.Children[2].Text, "9° · 2.5mm") {
+	if got := find(w.Page(0), "hour_2"); got == nil || got.Children[2].Text != "9°" || find(*got, "rain_2") == nil || find(*got, "rain_2").Text != "2.5mm" {
 		t.Errorf("the 10:00 card: %+v", got)
 	}
 	// Without the hourly helper the row is the days alone, as before; without the days, the hours.

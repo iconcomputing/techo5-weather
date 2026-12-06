@@ -345,12 +345,16 @@ func (w Weather) forecastRow() (addonapi.Block, bool) {
 		for i, h := range hours {
 			name := small(h.Time)
 			name.Align, name.Bold = "center", true
+			// The chance of rain (or the mm) sits beside the icon, so the card is no taller than a day's
+			// and the temperature line keeps its room.
 			icon := addonapi.ImageNamed(IconName(h.Condition))
-			t := h.Temp + "°"
 			if h.Rain != "" {
-				t += " · " + h.Rain
+				rain := small(h.Rain)
+				rain.ID = fmt.Sprintf("rain_%d", i)
+				icon = addonapi.Row(icon, rain)
+				icon.Spacing = "none"
 			}
-			temp := small(t)
+			temp := small(h.Temp + "°")
 			temp.Align = "center"
 			c := addonapi.Card("dim", name, icon, temp)
 			c.ID, c.Spacing, c.Weight = fmt.Sprintf("hour_%d", i), "none", 1
