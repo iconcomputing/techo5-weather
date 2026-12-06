@@ -160,20 +160,20 @@ func serve(ctx context.Context) error {
 				settle.Reset(400 * time.Millisecond)
 				continue
 			}
-			switch ev.Event {
-			case addonapi.EventCommand:
+			if ev.Event == addonapi.EventCommand {
 				s.command(ctx, ev)
-			case addonapi.EventTouch:
-				if err := s.touch(ctx, ev); err != nil {
-					return err
-				}
 			}
 		case sev, ok := <-screen:
 			if !ok {
 				return closed(cl)
 			}
-			if sev.Event == addonapi.EventScreenState && sev.State.On == addonapi.OnPage {
+			switch {
+			case sev.Event == addonapi.EventScreenState && sev.State.On == addonapi.OnPage:
 				s.shown = sev.State.Shown
+			case sev.Event == addonapi.EventTouch:
+				if err := s.touch(ctx, sev.Touch); err != nil {
+					return err
+				}
 			}
 		case <-settle.C:
 			fps := s.look.FPS
@@ -218,12 +218,9 @@ func closed(cl *addonapi.Client) error {
 	return errors.New("the device closed the connection")
 }
 
-// touch is a tap on the page: the Days or Hours tab picks the forecast row's view.
-func (s *session) touch(ctx context.Context, ev addonapi.Event) error {
-	var t addonapi.TouchEvent
-	if json.Unmarshal(ev.Data, &t) != nil {
-		return nil
-	}
+// touch is a tap on the page: the Days or Hours tab picks the forecast row's view. Taps come on the
+// screen channel (WatchScreen), not Events.
+func (s *session) touch(ctx context.Context, t addonapi.TouchEvent) error {
 	view := ""
 	switch t.ID {
 	case TabDays:
