@@ -211,7 +211,7 @@ func TestHourly(t *testing.T) {
 	w.v[HourlyEntity] = Clean("06:00,cloudy,8,|08:00,rainy,9,40%|10:00,pouring,9,2.5mm|" +
 		"12:00,partlycloudy,10,|18:00,partlycloudy-night,7,|20:00,clear-night,5,|22:00,snowy,1,")
 	hours := w.Hours()
-	if len(hours) != 6 || hours[1] != (Hour{"08:00", "rainy", "9", "40%"}) || hours[4].Condition != "partlycloudy-night" {
+	if len(hours) != 5 || hours[1] != (Hour{"08:00", "rainy", "9", "40%"}) || hours[4].Condition != "partlycloudy-night" {
 		t.Fatalf("hours %+v", hours)
 	}
 	if IconName("partlycloudy-night") == IconName("partlycloudy") {
@@ -234,7 +234,7 @@ func TestHourly(t *testing.T) {
 			t.Errorf("%s: the row shows the other view", view)
 		}
 	}
-	if got := find(w.Page(0), "hour_2"); got == nil || got.Children[2].Text != "9°" || find(*got, "rain_2") == nil || find(*got, "rain_2").Text != "2.5mm" {
+	if got := find(w.Page(0), "hour_2"); got == nil || got.Children[2].Text != "9° 2.5mm" {
 		t.Errorf("the 10:00 card: %+v", got)
 	}
 	// Without the hourly helper the row is the days alone, as before; without the days, the hours.

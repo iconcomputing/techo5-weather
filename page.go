@@ -140,7 +140,7 @@ func (w Weather) Forecast() []Day {
 	return out
 }
 
-// Hours is the hourly helper's hours, at most six.
+// Hours is the hourly helper's hours, at most five.
 func (w Weather) Hours() []Hour {
 	var out []Hour
 	for _, part := range strings.Split(w.v[HourlyEntity], "|") {
@@ -152,7 +152,7 @@ func (w Weather) Hours() []Hour {
 			f[i] = strings.TrimSpace(f[i])
 		}
 		out = append(out, Hour{Time: f[0], Condition: f[1], Temp: f[2], Rain: f[3]})
-		if len(out) == 6 {
+		if len(out) == 5 {
 			break
 		}
 	}
@@ -345,16 +345,13 @@ func (w Weather) forecastRow() (addonapi.Block, bool) {
 		for i, h := range hours {
 			name := small(h.Time)
 			name.Align, name.Bold = "center", true
-			// The chance of rain (or the mm) sits beside the icon, so the card is no taller than a day's
-			// and the temperature line keeps its room.
+			// Five cards, as wide as the days', so the rain fits beside the temperature: "9° 40%".
 			icon := addonapi.ImageNamed(IconName(h.Condition))
+			t := h.Temp + "°"
 			if h.Rain != "" {
-				rain := small(h.Rain)
-				rain.ID = fmt.Sprintf("rain_%d", i)
-				icon = addonapi.Row(icon, rain)
-				icon.Spacing = "none"
+				t += " " + h.Rain
 			}
-			temp := small(h.Temp + "°")
+			temp := small(t)
 			temp.Align = "center"
 			c := addonapi.Card("dim", name, icon, temp)
 			c.ID, c.Spacing, c.Weight = fmt.Sprintf("hour_%d", i), "none", 1
@@ -376,7 +373,8 @@ func (w Weather) forecastRow() (addonapi.Block, bool) {
 		return addonapi.Block{}, false
 	}
 	if len(hours) > 0 && len(days) > 0 {
-		d := addonapi.Chip(TabDays, "Days", "mdi:calendar-week")
+		// A chip is as wide as its words; a space either side of "Days" makes it as wide as "Hours".
+		d := addonapi.Chip(TabDays, " Days ", "mdi:calendar-week")
 		d.Selected = !showHours
 		h := addonapi.Chip(TabHours, "Hours", "mdi:clock-outline")
 		h.Selected = showHours

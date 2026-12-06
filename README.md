@@ -4,7 +4,7 @@
 that moves with the weather: clouds drifting, the sun's rays turning, the moon with twinkling stars at
 night, and rain, snow, fog, wind and lightning. Under it, the temperature (big), the conditions, what
 it feels like, humidity, wind, pressure and UV, and a five-day forecast with an icon for each day. Tap **Hours** above the forecast for the next
-twelve hours, two hours to a card.
+ten hours, two hours to a card.
 
 | Sunny | Clear night | Rain |
 | --- | --- | --- |
@@ -31,7 +31,7 @@ automation, and nothing needs renaming. (TECHO5 lets an add-on read only the ent
 ### 2. The helpers
 
 Home Assistant gives the forecast only in answer to an action, which an add-on cannot read, so a
-small automation keeps the next five days, the next twelve hours and the weather now in three text
+small automation keeps the next five days, the next ten hours and the weather now in three text
 helpers:
 
 1. **Settings → Devices & services → Helpers → Create helper → Text**, three times, each with maximum
@@ -79,7 +79,7 @@ actions:
       entity_id: input_text.techo5_weather_hourly
     data:
       value: >-
-        {% set rise = as_datetime(state_attr('sun.sun', 'next_rising')) %}{% set sets = as_datetime(state_attr('sun.sun', 'next_setting')) %}{% set ns = namespace(out=[]) %}{% for d in h[weather].forecast[1:13:2] %}{% set t = as_datetime(d.datetime) %}{% set night = (t >= sets and t < rise) if sets < rise else (t < rise or t >= sets) %}{% set c = d.condition ~ ('-night' if night and d.condition == 'partlycloudy' else '') %}{% set p = (d.precipitation_probability | round(0) | int ~ '%') if d.precipitation_probability is defined and d.precipitation_probability is not none else ((d.precipitation | round(1) ~ 'mm') if (d.precipitation | default(0) | float(0)) > 0 else '') %}{% set ns.out = ns.out + [ (t | as_local).strftime('%H:%M') ~ ',' ~ c ~ ',' ~ (d.temperature | round(0) | int) ~ ',' ~ p ] %}{% endfor %}{{ ns.out | join('|') }}
+        {% set rise = as_datetime(state_attr('sun.sun', 'next_rising')) %}{% set sets = as_datetime(state_attr('sun.sun', 'next_setting')) %}{% set ns = namespace(out=[]) %}{% for d in h[weather].forecast[1:11:2] %}{% set t = as_datetime(d.datetime) %}{% set night = (t >= sets and t < rise) if sets < rise else (t < rise or t >= sets) %}{% set c = d.condition ~ ('-night' if night and d.condition == 'partlycloudy' else '') %}{% set p = (d.precipitation_probability | round(0) | int ~ '%') if d.precipitation_probability is defined and d.precipitation_probability is not none else ((d.precipitation | round(1) ~ 'mm') if (d.precipitation | default(0) | float(0)) > 0 else '') %}{% set ns.out = ns.out + [ (t | as_local).strftime('%H:%M') ~ ',' ~ c ~ ',' ~ (d.temperature | round(0) | int) ~ ',' ~ p ] %}{% endfor %}{{ ns.out | join('|') }}
   - action: input_text.set_value
     target:
       entity_id: input_text.techo5_weather_now
@@ -89,7 +89,7 @@ actions:
 ```
 
 Run it once (⋮ → Run). The helpers then read like `Fri,cloudy,10,9|Sat,rainy,10,8|…`,
-`06:00,cloudy,8,|08:00,rainy,9,40%|…` (every other hour for twelve hours, with the chance of rain, or
+`06:00,cloudy,8,|08:00,rainy,9,40%|…` (every other hour for ten hours, with the chance of rain, or
 the rain in mm, where your weather gives one) and `cloudy|9.8|98|11.5|140.4|1034.3|0|°C|km/h|hPa`.
 With `weather.forecast_home` the add-on doesn't need the "now" helper. Without the hourly helper there
 are no tabs, just the five days; without the forecast helper the page still works, just without that row.
