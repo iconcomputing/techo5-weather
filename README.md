@@ -3,7 +3,8 @@
 **Live Weather** is an animated weather page for [TECHO5](https://github.com/HuskerMinion/techo5). Across the top, a sky
 that moves with the weather: clouds drifting, the sun's rays turning, the moon with twinkling stars at
 night, and rain, snow, fog, wind and lightning. Under it, the temperature (big), the conditions, what
-it feels like, humidity, wind, pressure and UV, and a five-day forecast with an icon for each day.
+it feels like, humidity, wind, pressure and UV, and a five-day forecast with an icon for each day. Tap **Hours** above the forecast for the next
+ten hours, two hours to a card.
 
 | Sunny | Clear night | Rain |
 | --- | --- | --- |
@@ -30,18 +31,20 @@ automation, and nothing needs renaming. (TECHO5 lets an add-on read only the ent
 ### 2. The helpers
 
 Home Assistant gives the forecast only in answer to an action, which an add-on cannot read, so a
-small automation keeps the next five days, and the weather now, in two text helpers:
+small automation keeps the next five days, the next ten hours and the weather now in three text
+helpers:
 
-1. **Settings → Devices & services → Helpers → Create helper → Text**, twice, each with maximum
+1. **Settings → Devices & services → Helpers → Create helper → Text**, three times, each with maximum
    length 255:
    - `TECHO5 weather forecast` (its entity: `input_text.techo5_weather_forecast`)
    - `TECHO5 weather now` (its entity: `input_text.techo5_weather_now`)
+   - `TECHO5 weather hourly` (its entity: `input_text.techo5_weather_hourly`)
 2. **Settings → Automations → Create automation → Edit in YAML**, and paste this. If your weather
    entity is not `weather.forecast_home`, change it in the two places marked.
 
 ```yaml
 alias: TECHO5 weather
-description: Keeps the techo5-weather add-on's two helpers filled.
+description: Keeps the techo5-weather add-on's three helpers filled.
 mode: single
 variables:
   weather: weather.forecast_home # ← your weather entity
@@ -65,6 +68,18 @@ actions:
     data:
       value: >-
         {% set ns = namespace(out=[]) %}{% for d in r[weather].forecast[:5] %}{% set ns.out = ns.out + [ (as_datetime(d.datetime) | as_local).strftime('%a') ~ ',' ~ d.condition ~ ',' ~ (d.temperature | round(0) | int) ~ ',' ~ ((d.templow if d.templow is defined else d.temperature) | round(0) | int) ] %}{% endfor %}{{ ns.out | join('|') }}
+  - action: weather.get_forecasts
+    target:
+      entity_id: "{{ weather }}"
+    data:
+      type: hourly
+    response_variable: h
+  - action: input_text.set_value
+    target:
+      entity_id: input_text.techo5_weather_hourly
+    data:
+      value: >-
+        {% set rise = as_datetime(state_attr('sun.sun', 'next_rising')) %}{% set sets = as_datetime(state_attr('sun.sun', 'next_setting')) %}{% set ns = namespace(out=[]) %}{% for d in h[weather].forecast[1:11:2] %}{% set t = as_datetime(d.datetime) %}{% set night = (t >= sets and t < rise) if sets < rise else (t < rise or t >= sets) %}{% set c = d.condition ~ ('-night' if night and d.condition == 'partlycloudy' else '') %}{% set p = (d.precipitation_probability | round(0) | int ~ '%') if d.precipitation_probability is defined and d.precipitation_probability is not none else ((d.precipitation | round(1) ~ 'mm') if (d.precipitation | default(0) | float(0)) > 0 else '') %}{% set ns.out = ns.out + [ (t | as_local).strftime('%H:%M') ~ ',' ~ c ~ ',' ~ (d.temperature | round(0) | int) ~ ',' ~ p ] %}{% endfor %}{{ ns.out | join('|') }}
   - action: input_text.set_value
     target:
       entity_id: input_text.techo5_weather_now
@@ -73,9 +88,16 @@ actions:
         {{ states(weather) }}{% for a in ['temperature','humidity','wind_speed','wind_bearing','pressure','uv_index','temperature_unit','wind_speed_unit','pressure_unit'] %}|{{ state_attr(weather, a) if state_attr(weather, a) is not none else '' }}{% endfor %}
 ```
 
-Run it once (⋮ → Run). The helpers then read like `Fri,cloudy,10,9|Sat,rainy,10,8|…` and
-`cloudy|9.8|98|11.5|140.4|1034.3|0|°C|km/h|hPa`. With `weather.forecast_home` the add-on needs only
-the forecast helper, and without it the page still works, just without the forecast row.
+Run it once (⋮ → Run). The helpers then read like `Fri,cloudy,10,9|Sat,rainy,10,8|…`,
+`06:00,cloudy,8,|08:00,rainy,9,40%|…` (every other hour for ten hours, with the chance of rain, or
+the rain in mm, where your weather gives one) and `cloudy|9.8|98|11.5|140.4|1034.3|0|°C|km/h|hPa`.
+With `weather.forecast_home` the add-on doesn't need the "now" helper. Without the hourly helper there
+are no tabs, just the five days; without the forecast helper the page still works, just without that row.
+
+If your weather integration gives no hourly forecast, leave the two hourly actions out.
+
+**Updating from 0.1.x:** add the hourly helper and the two hourly actions, and reinstall from the setup
+page when it asks, since 0.2.0 reads the one more entity.
 
 ### 3. Install it
 
@@ -93,6 +115,7 @@ tap_action:
   data:
     addon: techo5-weather
     command: open
+    args: ""
 ```
 
 The device lets an add-on bring its page up only just after someone asks for it, as this tap does.
@@ -101,10 +124,10 @@ The device lets an add-on bring its page up only just after someone asks for it,
 
 It uses three capabilities of TECHO5's [add-on API](https://github.com/HuskerMinion/techo5/blob/main/docs/addon-api.md):
 `screen` (its page), `ha.read` (the entities listed in `addon.json`, as they change) and `commands`
-(`open`).
+(`open`). The Days and Hours tabs are chips on the page; a tap on one just redraws the row.
 
 - **Reads only the weather.** `weather.forecast_home` (its state and nine attributes), `sun.sun` (day or
-  night) and the two helpers. It cannot see any other entity, and it never asks Home Assistant to do anything.
+  night) and the three helpers. It cannot see any other entity, and it never asks Home Assistant to do anything.
 - **No network.** It opens no ports and connects to nothing but the device's own add-on socket.
 - **Writes nothing.** No files, no state folder use; it logs a line now and then to stderr.
 - **Downloads nothing.** The 20 sky photos are inside the program (about 45 KB each). The add-on makes

@@ -136,7 +136,7 @@ func Kind(condition string) string {
 	switch condition {
 	case "sunny", "clear-night":
 		return "clear"
-	case "partlycloudy":
+	case "partlycloudy", "partlycloudy-night":
 		return "partly"
 	case "windy", "windy-variant":
 		return "windy"
@@ -266,7 +266,11 @@ func Icon(condition string) *image.RGBA {
 			sun(img, 32, 32, 13, 0)
 		}
 	case "partly":
-		sun(img, 24, 24, 10, 0)
+		if condition == "partlycloudy-night" { // the hourly helper's partly cloudy after dark
+			moon(img, 24, 24, 12)
+		} else {
+			sun(img, 24, 24, 10, 0)
+		}
 		puff(img, 38, 40, 9, cloudG)
 		puff(img, 38, 37, 9, cloudW)
 	case "windy":
@@ -308,14 +312,17 @@ func Icon(condition string) *image.RGBA {
 }
 
 // IconConditions are the conditions a forecast icon is drawn for: one per icon name.
-var IconConditions = []string{"sunny", "clear-night", "partlycloudy", "cloudy", "fog", "rainy", "pouring",
+var IconConditions = []string{"sunny", "clear-night", "partlycloudy", "partlycloudy-night", "cloudy", "fog", "rainy", "pouring",
 	"snowy", "snowy-rainy", "lightning", "windy"}
 
 // IconName is the image name of a condition's icon.
 func IconName(condition string) string {
 	k := Kind(condition)
-	if condition == "clear-night" {
+	switch condition {
+	case "clear-night":
 		k = "night"
+	case "partlycloudy-night":
+		k = "partly_night"
 	}
 	if k == "pouring" {
 		k = "rain"

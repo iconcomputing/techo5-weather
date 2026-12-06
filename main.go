@@ -100,8 +100,9 @@ type session struct {
 
 	look    Look // the look whose frames are on the device
 	hasLook bool
-	step    int  // where in the look's sequence the banner is
-	shown   bool // the page is in view
+	step    int    // where in the look's sequence the banner is
+	shown   bool   // the page is in view
+	view    string // the forecast row's view: ViewDays or ViewHours
 }
 
 func serve(ctx context.Context) error {
@@ -166,8 +167,13 @@ func serve(ctx context.Context) error {
 			if !ok {
 				return closed(cl)
 			}
-			if sev.Event == addonapi.EventScreenState && sev.State.On == addonapi.OnPage {
+			switch {
+			case sev.Event == addonapi.EventScreenState && sev.State.On == addonapi.OnPage:
 				s.shown = sev.State.Shown
+			case sev.Event == addonapi.EventTouch:
+				if err := s.touch(ctx, sev.Touch); err != nil {
+					return err
+				}
 			}
 		case <-settle.C:
 			fps := s.look.FPS
@@ -210,6 +216,23 @@ func closed(cl *addonapi.Client) error {
 		return err
 	}
 	return errors.New("the device closed the connection")
+}
+
+// touch is a tap on the page: the Days or Hours tab picks the forecast row's view. Taps come on the
+// screen channel (WatchScreen), not Events.
+func (s *session) touch(ctx context.Context, t addonapi.TouchEvent) error {
+	view := ""
+	switch t.ID {
+	case TabDays:
+		view = ViewDays
+	case TabHours:
+		view = ViewHours
+	}
+	if view == "" || view == s.view {
+		return nil
+	}
+	s.view = view
+	return s.refresh(ctx)
 }
 
 // command answers Home Assistant's call of one of the add-on's commands.
@@ -257,7 +280,7 @@ func (s *session) putIcons(ctx context.Context) error {
 
 // refresh draws and puts the banner's frames when the look has changed, and sets the page.
 func (s *session) refresh(ctx context.Context) error {
-	w := Weather{v: s.values}
+	w := Weather{v: s.values, View: s.view}
 	look := w.Look()
 	if !s.hasLook || look.Key != s.look.Key {
 		started := time.Now()
