@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/HuskerMinion/techo5/echod/pkg/addonapi"
@@ -159,9 +160,9 @@ func TestNowHelper(t *testing.T) {
 func TestLoopFitsWhatTheScreenKeeps(t *testing.T) {
 	const keep = 12 << 20
 	banner := 1240 * 345 * 4
-	icon := 128 * 128 * 4 // a 64-pixel icon, drawn at most twice its size
-	if got := Frames*banner + 5*icon; got > keep {
-		t.Fatalf("%d frames and 5 icons take %d bytes as drawn, more than %d", Frames, got, keep)
+	icon := 128 * 128 * 4 // a 64-pixel icon, drawn at most twice its size; six on the hourly row
+	if got := Frames*banner + 6*icon; got > keep {
+		t.Fatalf("%d frames and 6 icons take %d bytes as drawn, more than %d", Frames, got, keep)
 	}
 }
 
@@ -203,6 +204,61 @@ func TestCleanText(t *testing.T) {
 	if got := w.Forecast(); len(got) != 2 || got[0].Name != "Fri" {
 		t.Errorf("forecast %+v", got)
 	}
+}
+
+// The hourly helper gives a Days and Hours pair of tabs, and the Hours view its six hours.
+func TestHourly(t *testing.T) {
+	w := sample()
+	w.v[HourlyEntity] = Clean("06:00,cloudy,8,|08:00,rainy,9,40%|10:00,pouring,9,2.5mm|" +
+		"12:00,partlycloudy,10,|18:00,partlycloudy-night,7,|20:00,clear-night,5,|22:00,snowy,1,")
+	hours := w.Hours()
+	if len(hours) != 6 || hours[1] != (Hour{"08:00", "rainy", "9", "40%"}) || hours[4].Condition != "partlycloudy-night" {
+		t.Fatalf("hours %+v", hours)
+	}
+	if IconName("partlycloudy-night") == IconName("partlycloudy") {
+		t.Error("partly cloudy after dark has the daytime icon")
+	}
+	for _, view := range []string{ViewDays, ViewHours} {
+		w.View = view
+		page := w.Page(0)
+		if err := addonapi.ValidScene(addonapi.OnPage, page, nil); err != nil {
+			t.Fatalf("%s: %v", view, err)
+		}
+		row := find(page, "forecast")
+		if row == nil || find(*row, "tabs") == nil {
+			t.Fatalf("%s: no tabs on the forecast row", view)
+		}
+		if got := find(*row, TabHours).Selected; got != (view == ViewHours) {
+			t.Errorf("%s: the Hours tab selected is %v", view, got)
+		}
+		if (find(*row, "hour_0") != nil) != (view == ViewHours) || (find(*row, "day_0") != nil) != (view == ViewDays) {
+			t.Errorf("%s: the row shows the other view", view)
+		}
+	}
+	if got := find(w.Page(0), "hour_2"); got == nil || !strings.Contains(got.Children[2].Text, "9° · 2.5mm") {
+		t.Errorf("the 10:00 card: %+v", got)
+	}
+	// Without the hourly helper the row is the days alone, as before; without the days, the hours.
+	delete(w.v, HourlyEntity)
+	if find(w.Page(0), "tabs") != nil {
+		t.Error("tabs without hours to show")
+	}
+	w.v = map[string]string{HourlyEntity: "06:00,cloudy,8,"}
+	if find(w.Page(0), "hour_0") == nil || find(w.Page(0), "tabs") != nil {
+		t.Error("hours alone are not shown on their own")
+	}
+}
+
+func find(b addonapi.Block, id string) *addonapi.Block {
+	if b.ID == id {
+		return &b
+	}
+	for _, c := range b.Children {
+		if f := find(c, id); f != nil {
+			return f
+		}
+	}
+	return nil
 }
 
 // addon.json reads what the add-on reads, and is a manifest the catalog's checks take.

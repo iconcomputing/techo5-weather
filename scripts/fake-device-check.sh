@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Runs techo5-weather against TECHO5's own fake device (echod/cmd/techo5-addon-fake), built from the same
 # TECHO5 commit go.mod pins, so the add-on talks to the device's real server code. Home Assistant's side
-# is typed into the fake: the weather, the sun and the forecast helper. The page is opened as a tap on
-# its tile does, and drawn as a Show 5 draws it for each kind of weather into fake-device/.
+# is typed into the fake: the weather, the sun, and the forecast and hourly helpers. The page is opened as a tap on
+# its tile does, and drawn as a Show 5 draws it for each kind of weather, then with the Hours tab tapped,
+# into fake-device/.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -43,6 +44,16 @@ keys() {
   echo "ha $W unavailable"
   sleep 7
   cp fake-device/page.png fake-device/weather-from-helper.png
+  # the hourly helper: Days and Hours tabs on the forecast row, and a tap on Hours
+  echo "ha $W cloudy"
+  echo "ha input_text.techo5_weather_hourly 06:00,cloudy,8,|08:00,rainy,9,40%|10:00,pouring,9,2.5mm|12:00,partlycloudy,10,|18:00,partlycloudy-night,7,|20:00,clear-night,5,"
+  sleep 7
+  cp fake-device/page.png fake-device/weather-tabs-days.png
+  echo "touch tab_hours"
+  sleep 4
+  cp fake-device/page.png fake-device/weather-tabs-hours.png
+  echo "scene page"
+  sleep 1
   echo "command open"
   sleep 2
   echo "scene page"
@@ -56,5 +67,6 @@ if grep -Eiq "refused|bad_request|too_large|could not be drawn|does not decode" 
   echo "FAIL: the fake device refused part of what the add-on sent"; exit 1
 fi
 n="$(ls fake-device/weather-*.png | wc -l)"
-[ "$n" -eq 13 ] || { echo "FAIL: $n of 13 pages drawn"; exit 1; }
+[ "$n" -eq 15 ] || { echo "FAIL: $n of 15 pages drawn"; exit 1; }
+grep -q '"hour_0"' fake-device/fake.log || { echo "FAIL: the Hours tab did not show the hours"; exit 1; }
 echo "OK: the add-on ran on the fake device, and each kind of weather is drawn in fake-device/"

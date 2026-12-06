@@ -21,6 +21,18 @@ const (
 	// entity is not weather.forecast_home: "cloudy|9.8|98|11.5|140.4|1034.3|0|°C|km/h|hPa", the
 	// condition and then nowFields in order.
 	NowEntity = "input_text.techo5_weather_now"
+	// HourlyEntity is the helper with the next hours, every two: "06:00,cloudy,8,|08:00,rainy,9,40%|…",
+	// each the time as the automation writes it, the condition ("partlycloudy-night" for partly cloudy
+	// after dark), the temperature, and the rain (a chance, "40%", or an amount, "0.4mm"; empty for none).
+	HourlyEntity = "input_text.techo5_weather_hourly"
+)
+
+// The forecast row's two views, and the tabs that pick them.
+const (
+	ViewDays  = "days"
+	ViewHours = "hours"
+	TabDays   = "tab_days"
+	TabHours  = "tab_hours"
 )
 
 // nowFields are the values of NowEntity after the condition, in its order.
@@ -37,7 +49,7 @@ func Reads() []string {
 	for _, a := range weatherAttrs {
 		r = append(r, addonapi.HARef(WeatherEntity, a))
 	}
-	return append(r, SunEntity, ForecastEntity, NowEntity)
+	return append(r, SunEntity, ForecastEntity, NowEntity, HourlyEntity)
 }
 
 // Day is one day of the forecast helper's.
@@ -46,9 +58,16 @@ type Day struct {
 	High, Low       string
 }
 
-// Weather is what the page shows, from Home Assistant's values by ha_read entry.
+// Hour is one of the hourly helper's.
+type Hour struct {
+	Time, Condition, Temp, Rain string
+}
+
+// Weather is what the page shows, from Home Assistant's values by ha_read entry, and which of the
+// forecast row's views is picked (ViewDays unless it is ViewHours).
 type Weather struct {
-	v map[string]string
+	v    map[string]string
+	View string
 }
 
 // direct is whether weather.forecast_home itself is there to read; otherwise the values come from the
@@ -121,9 +140,28 @@ func (w Weather) Forecast() []Day {
 	return out
 }
 
+// Hours is the hourly helper's hours, at most six.
+func (w Weather) Hours() []Hour {
+	var out []Hour
+	for _, part := range strings.Split(w.v[HourlyEntity], "|") {
+		f := strings.Split(strings.TrimSpace(part), ",")
+		if len(f) != 4 || f[0] == "" {
+			continue
+		}
+		for i := range f {
+			f[i] = strings.TrimSpace(f[i])
+		}
+		out = append(out, Hour{Time: f[0], Condition: f[1], Temp: f[2], Rain: f[3]})
+		if len(out) == 6 {
+			break
+		}
+	}
+	return out
+}
+
 var conditionWords = map[string]string{
 	"clear-night": "Clear", "cloudy": "Cloudy", "exceptional": "Unusual weather", "fog": "Fog", "hail": "Hail",
-	"lightning": "Thunderstorms", "lightning-rainy": "Thunder and rain", "partlycloudy": "Partly cloudy",
+	"lightning": "Thunderstorms", "lightning-rainy": "Thunder and rain", "partlycloudy": "Partly cloudy", "partlycloudy-night": "Partly cloudy",
 	"pouring": "Heavy rain", "rainy": "Rain", "snowy": "Snow", "snowy-rainy": "Sleet", "sunny": "Sunny",
 	"windy": "Windy", "windy-variant": "Windy and cloudy",
 }
@@ -291,8 +329,34 @@ func (w Weather) Page(frame int) addonapi.Block {
 	page := addonapi.Column(SkyBlock(frame), head)
 	page.Spacing = "small"
 
-	if days := w.Forecast(); len(days) > 0 {
-		var cards []addonapi.Block
+	if row, ok := w.forecastRow(); ok {
+		page.Children = append(page.Children, row)
+	}
+	return page
+}
+
+// forecastRow is the row under the weather now: the next days, or with the hourly helper filled, tabs
+// for Days and Hours beside whichever is picked. Nothing while neither helper has anything.
+func (w Weather) forecastRow() (addonapi.Block, bool) {
+	days, hours := w.Forecast(), w.Hours()
+	showHours := len(hours) > 0 && (w.View == ViewHours || len(days) == 0)
+	var cards []addonapi.Block
+	if showHours {
+		for i, h := range hours {
+			name := small(h.Time)
+			name.Align, name.Bold = "center", true
+			icon := addonapi.ImageNamed(IconName(h.Condition))
+			t := h.Temp + "°"
+			if h.Rain != "" {
+				t += " · " + h.Rain
+			}
+			temp := small(t)
+			temp.Align = "center"
+			c := addonapi.Card("dim", name, icon, temp)
+			c.ID, c.Spacing, c.Weight = fmt.Sprintf("hour_%d", i), "none", 1
+			cards = append(cards, c)
+		}
+	} else {
 		for i, day := range days {
 			name := small(day.Name)
 			name.Align, name.Bold = "center", true
@@ -303,9 +367,20 @@ func (w Weather) Page(frame int) addonapi.Block {
 			c.ID, c.Spacing, c.Weight = fmt.Sprintf("day_%d", i), "none", 1
 			cards = append(cards, c)
 		}
-		row := addonapi.Row(cards...)
-		row.ID, row.Spacing = "forecast", "small"
-		page.Children = append(page.Children, row)
 	}
-	return page
+	if len(cards) == 0 {
+		return addonapi.Block{}, false
+	}
+	if len(hours) > 0 && len(days) > 0 {
+		d := addonapi.Chip(TabDays, "Days", "mdi:calendar-week")
+		d.Selected = !showHours
+		h := addonapi.Chip(TabHours, "Hours", "mdi:clock-outline")
+		h.Selected = showHours
+		tabs := addonapi.Column(d, h)
+		tabs.ID, tabs.Spacing = "tabs", "small"
+		cards = append([]addonapi.Block{tabs}, cards...)
+	}
+	row := addonapi.Row(cards...)
+	row.ID, row.Spacing = "forecast", "small"
+	return row, true
 }
