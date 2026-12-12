@@ -16,6 +16,12 @@ work="$(mktemp -d)"
 git clone --quiet --filter=blob:none "$repo" "$work/techo5"
 git -C "$work/techo5" checkout --quiet "$commit"
 (cd "$work/techo5/echod" && go build -o "$work/fake" ./cmd/techo5-addon-fake)
+# A TECHO5 from before stand-in pages (standin1) does not read addon.json's stands_in: nothing to run
+# against there until go.mod moves to one that does.
+if grep -q '"stands_in"' addon.json && ! grep -rq 'json:"stands_in' "$work/techo5/echod/internal/feature/addons/catalog/"; then
+  echo "SKIP: this TECHO5 has no stand-in pages (standin1); addon.json needs one that does"
+  exit 0
+fi
 
 go build -o "$work/techo5-weather" .
 rm -rf fake-device && mkdir fake-device
