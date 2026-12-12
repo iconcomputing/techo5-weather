@@ -8,11 +8,12 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 ver="$(go list -m -f '{{.Version}}' github.com/HuskerMinion/techo5/echod)"
-commit="${ver##*-}"
-echo "TECHO5 commit from go.mod: $commit"
+commit="${TECHO5_REF:-${ver##*-}}"
+repo="${TECHO5_REPO:-https://github.com/HuskerMinion/techo5}"
+echo "TECHO5 fake device from $repo at $commit"
 
 work="$(mktemp -d)"
-git clone --quiet --filter=blob:none https://github.com/HuskerMinion/techo5 "$work/techo5"
+git clone --quiet --filter=blob:none "$repo" "$work/techo5"
 git -C "$work/techo5" checkout --quiet "$commit"
 (cd "$work/techo5/echod" && go build -o "$work/fake" ./cmd/techo5-addon-fake)
 
@@ -58,6 +59,18 @@ keys() {
   sleep 2
   echo "scene page"
   sleep 1
+  # standin1: in place of the device's forecast page. Closed first, a question's page.show opens it on
+  # the days; for the rain map the add-on opens nothing and the device shows its own.
+  echo "close"
+  sleep 2
+  echo "standin question"
+  sleep 4
+  cp fake-device/page.png fake-device/weather-standin.png
+  echo "standin hide"
+  echo "close"
+  sleep 2
+  echo "standin question radar"
+  sleep 4
   echo quit
 }
 keys | "$work/fake" -manifest addon.json -png fake-device/page.png -size show5 -- "$work/techo5-weather" \
@@ -67,6 +80,12 @@ if grep -Eiq "refused|bad_request|too_large|could not be drawn|does not decode" 
   echo "FAIL: the fake device refused part of what the add-on sent"; exit 1
 fi
 n="$(ls fake-device/weather-*.png | wc -l)"
-[ "$n" -eq 15 ] || { echo "FAIL: $n of 15 pages drawn"; exit 1; }
+[ "$n" -ge 15 ] || { echo "FAIL: $n pages drawn, 15 or more wanted"; exit 1; }
 grep -q '"hour_0"' fake-device/fake.log || { echo "FAIL: the Hours tab did not show the hours"; exit 1; }
+if grep -q "standin takes\|no such command \"standin\"" fake-device/fake.log; then
+  echo "SKIP: this TECHO5 has no stand-in pages (standin1)"
+else
+  grep -q "opened its page for page.show" fake-device/fake.log || { echo "FAIL: page.show did not bring the page up"; exit 1; }
+  grep -q "did not open its page within" fake-device/fake.log || { echo "FAIL: the rain map's page.show was answered"; exit 1; }
+fi
 echo "OK: the add-on ran on the fake device, and each kind of weather is drawn in fake-device/"

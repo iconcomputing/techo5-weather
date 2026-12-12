@@ -160,8 +160,17 @@ func serve(ctx context.Context) error {
 				settle.Reset(400 * time.Millisecond)
 				continue
 			}
-			if ev.Event == addonapi.EventCommand {
+			switch ev.Event {
+			case addonapi.EventCommand:
 				s.command(ctx, ev)
+			case eventPageShow:
+				if err := s.pageShow(ctx, ev); err != nil {
+					return err
+				}
+			case eventPageHide:
+				// The device took the page down or put something over it: the sky stops until it is in
+				// view again (screen.state says so too).
+				s.shown = false
 			}
 		case sev, ok := <-screen:
 			if !ok {
@@ -233,6 +242,44 @@ func (s *session) touch(ctx context.Context, t addonapi.TouchEvent) error {
 	}
 	s.view = view
 	return s.refresh(ctx)
+}
+
+// The device's stand-in page events (TECHO5's standin1, screen.standin): page.show asks for this page
+// in place of the device's own forecast page, chosen on the device's Weather page setting; page.hide
+// says it came down. Named here rather than taken from addonapi so the add-on builds against a TECHO5
+// from before standin1 too.
+const (
+	eventPageShow = "page.show"
+	eventPageHide = "page.hide"
+)
+
+// pageShowEvent is what of page.show the add-on reads; other fields (entity, day, place) are ignored.
+type pageShowEvent struct {
+	Page  string `json:"page"`
+	Why   string `json:"why"`
+	Radar bool   `json:"radar"`
+}
+
+// pageShow answers page.show: the page comes up at once on the days' forecast, as the device's own
+// forecast page does. The rain map is the device's: for one the add-on opens nothing, and the device
+// shows its own within two seconds.
+func (s *session) pageShow(ctx context.Context, ev addonapi.Event) error {
+	var p pageShowEvent
+	if err := json.Unmarshal(ev.Data, &p); err != nil || p.Page != "weather" || p.Radar {
+		return nil
+	}
+	// Open first, on the scene already set, so the page is up well within the device's two seconds;
+	// the Days view follows.
+	if err := s.cl.OpenScreen(ctx); err != nil {
+		slog.Warn("opening the page for page.show", "err", err)
+		return nil
+	}
+	slog.Info("page up in place of the forecast page", "why", p.Why)
+	if s.view == ViewHours {
+		s.view = ViewDays
+		return s.refresh(ctx)
+	}
+	return nil
 }
 
 // command answers Home Assistant's call of one of the add-on's commands.

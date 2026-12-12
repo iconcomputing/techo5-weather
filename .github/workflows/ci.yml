@@ -26,8 +26,13 @@ jobs:
         run: go build -trimpath -ldflags "-s -w" -o techo5-weather-arm64 .
       - name: Run against TECHO5's fake device
         run: bash scripts/fake-device-check.sh
+      - name: Run against the fake device with stand-in pages (HuskerMinion/techo5#987, until it is merged)
+        env: {TECHO5_REPO: "https://github.com/iconcomputing/techo5", TECHO5_REF: "addon-weather-standin"}
+        run: mkdir -p fake-device-standin && bash scripts/fake-device-check.sh && cp -r fake-device/. fake-device-standin/
       - uses: actions/upload-artifact@v5
         if: always()
         with:
           name: fake-device
-          path: fake-device/
+          path: |
+            fake-device/
+            fake-device-standin/
