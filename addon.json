@@ -1,12 +1,13 @@
 {
   "id": "techo5-weather",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "command": ["techo5-weather"],
   "ports": [],
   "root": false,
   "memory_mb": 48,
   "api": 1,
-  "capabilities": ["commands", "screen", "ha.read"],
+  "capabilities": ["commands", "screen", "screen.standin", "ha.read"],
+  "stands_in": ["weather"],
   "commands": [{"name": "open"}],
   "ha_read": [
     "weather.forecast_home",

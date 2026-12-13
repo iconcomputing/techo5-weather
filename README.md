@@ -120,10 +120,20 @@ tap_action:
 
 The device lets an add-on bring its page up only just after someone asks for it, as this tap does.
 
+### 5. Use it as the device's weather page (optional, TECHO5 with stand-in pages)
+
+On a TECHO5 that has stand-in pages, Live Weather can replace the device's own forecast page. On the
+setup page's **Screen** tab (or in Home Assistant, `select.<device>_weather_page`), set **Weather page**
+to **Live Weather (Add-on)**. Then a weather question, and a tap on the weather on the clock, bring
+this page up. A question's page goes after 30 seconds untouched, as the forecast page does. Asked for
+the rain map, the add-on stays out of the way and the device shows its own radar. If the add-on is
+not running, the device's forecast page comes up instead.
+
 ## What it does on the device
 
-It uses three capabilities of TECHO5's [add-on API](https://github.com/HuskerMinion/techo5/blob/main/docs/addon-api.md):
-`screen` (its page), `ha.read` (the entities listed in `addon.json`, as they change) and `commands`
+It uses four capabilities of TECHO5's [add-on API](https://github.com/HuskerMinion/techo5/blob/main/docs/addon-api.md):
+`screen` (its page), `screen.standin` (its page in place of the device's forecast page, only if you
+choose it), `ha.read` (the entities listed in `addon.json`, as they change) and `commands`
 (`open`). The Days and Hours tabs are chips on the page; a tap on one just redraws the row.
 
 - **Reads only the weather.** `weather.forecast_home` (its state and nine attributes), `sun.sun` (day or
